@@ -1,0 +1,31 @@
+# Reverse proxy + HTTPS ภายในร้าน (ใบรับรองจาก CA ภายในของ Caddy)
+# มือถือต้องใช้ HTTPS เพื่อเปิดกล้องสแกนบาร์โค้ด → ติดตั้งใบรับรอง root ครั้งเดียวจาก http://<IP เครื่อง Server>/ca.crt
+{
+	admin off
+	local_certs
+}
+
+# หน้าดาวน์โหลดใบรับรอง (HTTP) และพาไป HTTPS
+http:// {
+	handle /ca.crt {
+		root * /data/caddy/pki/authorities/local
+		rewrite * /root.crt
+		header Content-Type application/x-x509-ca-cert
+		file_server
+	}
+	handle {
+		redir https://{host}{uri} 302
+	}
+}
+
+{$SITE_ADDRESSES:https://localhost} {
+	tls internal {
+		on_demand
+	}
+	encode gzip
+	reverse_proxy app:3000
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+	}
+}

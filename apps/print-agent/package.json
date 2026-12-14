@@ -1,0 +1,9 @@
+{
+  "name": "@grocery-pos/print-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Local Print Agent: รับข้อมูล ESC/POS จาก GROCERY POS แล้วส่งไปเครื่องพิมพ์ใบเสร็จ USB/Windows หรือ LAN",
+  "bin": { "grocery-print-agent": "src/agent.mjs" },
+  "scripts": { "start": "node src/agent.mjs", "test": "node --test test/" }
+}

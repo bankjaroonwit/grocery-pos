@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.env
+*.local
+.dev-db/
+.test-db/
+data/
+backups/
+coverage/
+playwright-report/
+test-results/
+apps/server/uploads/
+*.log
+
+.e2e-db/

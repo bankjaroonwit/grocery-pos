@@ -1,0 +1,35 @@
+{
+  "name": "grocery-pos",
+  "private": true,
+  "version": "1.0.0",
+  "description": "GROCERY POS — ระบบขายหน้าร้านและจัดการร้านขายของชำ (local-first)",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "db:start": "npm run db:start -w apps/server",
+    "dev:server": "npm run dev -w apps/server",
+    "dev:web": "npm run dev -w apps/web",
+    "build": "npm run build -w packages/shared && npm run build -w apps/server && npm run build -w apps/web",
+    "test": "npm run test -w packages/shared && npm run test -w apps/server",
+    "test:e2e": "npm run test:e2e -w apps/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "migrate": "npm run migrate -w apps/server",
+    "seed": "npm run seed -w apps/server"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "allowScripts": {
+    "@embedded-postgres/windows-x64@17.12.0-beta.19": true,
+    "@prisma/client@6.19.3": true,
+    "@prisma/engines@6.19.3": true,
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.2": true,
+    "prisma@6.19.3": true
+  },
+  "devDependencies": {
+    "rollup": "npm:@rollup/wasm-node@4.70.1"
+  }
+}

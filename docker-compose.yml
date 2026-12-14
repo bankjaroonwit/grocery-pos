@@ -1,0 +1,89 @@
+# GROCERY POS — ติดตั้งบนเครื่อง Server ในร้าน
+# ใช้: cp .env.example .env  (แก้รหัสผ่าน)  →  docker compose up -d --build
+# ฐานข้อมูลไม่เปิดพอร์ตออกนอกเครื่อง (ไม่มี ports: ใน service db)
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: grocery
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?ต้องตั้ง POSTGRES_PASSWORD ใน .env}
+      POSTGRES_DB: grocery_pos
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+      TZ: Asia/Bangkok
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/initdb.sql:/docker-entrypoint-initdb.d/10-restore-test-db.sql:ro
+      - ./data/backups:/backups:ro   # สำหรับ pg_restore ตอนกู้คืน
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U grocery -d grocery_pos"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://grocery:${POSTGRES_PASSWORD}@db:5432/grocery_pos?schema=public
+      RESTORE_TEST_DATABASE_URL: postgresql://grocery:${POSTGRES_PASSWORD}@db:5432/grocery_pos_restore_test?schema=public
+      SESSION_SECRET: ${SESSION_SECRET:?ต้องตั้ง SESSION_SECRET ใน .env}
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-12}
+      COOKIE_SECURE: "true"
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+      PRINT_AGENT_TOKEN: ${PRINT_AGENT_TOKEN:-}
+      TZ: Asia/Bangkok
+    volumes:
+      - ./data/uploads:/data/uploads
+      - ./data/backups:/data/backups
+      # ปลายทางสำรองเพิ่ม (External HDD/NAS) — แก้ path ฝั่งซ้ายให้ตรงกับเครื่อง แล้วตั้งค่าในหน้าเว็บเป็น /mnt/extra-backup
+      - ${EXTRA_BACKUP_DIR:-./data/extra-backup}:/mnt/extra-backup
+    # เปิดเฉพาะ localhost สำหรับเข้าจากเครื่อง Server เอง/แก้ปัญหา — อุปกรณ์อื่นเข้าผ่าน Caddy (HTTPS)
+    ports:
+      - "127.0.0.1:3000:3000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [app]
+    environment:
+      SITE_ADDRESSES: ${SITE_ADDRESSES:-https://localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  pgbackup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: grocery
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: grocery_pos
+      PGDUMP_TIME: ${PGDUMP_TIME:-03:00}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+      EXTRA_COPY_DIR: /mnt/extra-backup
+      TZ: Asia/Bangkok
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    volumes:
+      - ./docker/backup.sh:/backup.sh:ro
+      - ./data/backups:/backups
+      - ${EXTRA_BACKUP_DIR:-./data/extra-backup}:/mnt/extra-backup
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

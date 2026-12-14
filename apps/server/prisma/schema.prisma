@@ -1,0 +1,1027 @@
+// GROCERY POS — Database Schema
+// กฎสำคัญ:
+// - เงินใช้ Decimal(14,2) / ต้นทุนต่อหน่วยใช้ Decimal(18,6) / จำนวนใช้ Decimal(18,4) ห้ามใช้ Float
+// - เวลาเก็บเป็น timestamptz, วันหมดอายุเก็บเป็น date
+// - ต้นทุนเฉลี่ยปัจจุบันมีแหล่งเดียว: inventory_balances.average_cost
+// - ทุกการเปลี่ยนสต็อกต้องมี stock_movements
+// - CHECK constraints เพิ่มเติมอยู่ในไฟล์ migration (Prisma ไม่รองรับใน schema)
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────── Users & RBAC ─────────────────────────
+
+model Role {
+  id          String           @id @default(uuid()) @db.Uuid
+  code        String           @unique
+  name        String
+  isSystem    Boolean          @default(false) @map("is_system")
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  users       User[]
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String           @id @default(uuid()) @db.Uuid
+  code        String           @unique
+  description String
+  roles       RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String     @map("role_id") @db.Uuid
+  permissionId String     @map("permission_id") @db.Uuid
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model User {
+  id           String        @id @default(uuid()) @db.Uuid
+  username     String        @unique
+  passwordHash String        @map("password_hash")
+  fullName     String        @map("full_name")
+  roleId       String        @map("role_id") @db.Uuid
+  role         Role          @relation(fields: [roleId], references: [id])
+  isActive     Boolean       @default(true) @map("is_active")
+  lastLoginAt  DateTime?     @map("last_login_at") @db.Timestamptz(6)
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt    DateTime?     @map("deleted_at") @db.Timestamptz(6)
+  sessions     AuthSession[]
+
+  @@map("users")
+}
+
+model AuthSession {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique @map("token_hash")
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  lastSeenAt DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  ip         String?
+  userAgent  String?   @map("user_agent")
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId])
+  @@map("auth_sessions")
+}
+
+// ───────────────────────── Master data ─────────────────────────
+
+model Category {
+  id         String              @id @default(uuid()) @db.Uuid
+  name       String              @unique
+  parentId   String?             @map("parent_id") @db.Uuid
+  parent     Category?           @relation("CategoryTree", fields: [parentId], references: [id])
+  children   Category[]          @relation("CategoryTree")
+  isActive   Boolean             @default(true) @map("is_active")
+  createdAt  DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  products   Product[]
+  promotions PromotionCategory[]
+
+  @@map("categories")
+}
+
+model Unit {
+  id           String        @id @default(uuid()) @db.Uuid
+  name         String        @unique
+  allowDecimal Boolean       @default(false) @map("allow_decimal")
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  productUnits ProductUnit[]
+  baseProducts Product[]     @relation("ProductBaseUnit")
+
+  @@map("units")
+}
+
+model Brand {
+  id        String    @id @default(uuid()) @db.Uuid
+  name      String    @unique
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  products  Product[]
+
+  @@map("brands")
+}
+
+model Product {
+  id           String             @id @default(uuid()) @db.Uuid
+  sku          String             @unique
+  name         String
+  description  String?
+  categoryId   String?            @map("category_id") @db.Uuid
+  category     Category?          @relation(fields: [categoryId], references: [id])
+  brandId      String?            @map("brand_id") @db.Uuid
+  brand        Brand?             @relation(fields: [brandId], references: [id])
+  baseUnitId   String             @map("base_unit_id") @db.Uuid
+  baseUnit     Unit               @relation("ProductBaseUnit", fields: [baseUnitId], references: [id])
+  imagePath    String?            @map("image_path")
+  reorderLevel Decimal            @default(0) @map("reorder_level") @db.Decimal(18, 4)
+  trackExpiry  Boolean            @default(false) @map("track_expiry")
+  isActive     Boolean            @default(true) @map("is_active")
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt    DateTime?          @map("deleted_at") @db.Timestamptz(6)
+  units        ProductUnit[]
+  barcodes     Barcode[]
+  balance      InventoryBalance?
+  lots         StockLot[]
+  movements    StockMovement[]
+  saleItems    SaleItem[]
+  promotions   PromotionProduct[]
+
+  @@index([name])
+  @@index([categoryId])
+  @@map("products")
+}
+
+/// หน่วยของสินค้า เช่น ชิ้น (factor 1 = หน่วยฐาน), แพ็ค 6 (factor 6), ลัง 24 (factor 24)
+model ProductUnit {
+  id                String              @id @default(uuid()) @db.Uuid
+  productId         String              @map("product_id") @db.Uuid
+  product           Product             @relation(fields: [productId], references: [id])
+  unitId            String              @map("unit_id") @db.Uuid
+  unit              Unit                @relation(fields: [unitId], references: [id])
+  factor            Decimal             @db.Decimal(18, 4)
+  isBase            Boolean             @default(false) @map("is_base")
+  isSaleEnabled     Boolean             @default(true) @map("is_sale_enabled")
+  isPurchaseDefault Boolean             @default(false) @map("is_purchase_default")
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  barcodes          Barcode[]
+  prices            ProductPrice[]
+  saleItems         SaleItem[]
+  poItems           PurchaseOrderItem[]
+  grItems           GoodsReceiptItem[]
+
+  @@unique([productId, unitId])
+  @@map("product_units")
+}
+
+model Barcode {
+  id            String      @id @default(uuid()) @db.Uuid
+  code          String      @unique
+  productId     String      @map("product_id") @db.Uuid
+  product       Product     @relation(fields: [productId], references: [id])
+  productUnitId String      @map("product_unit_id") @db.Uuid
+  productUnit   ProductUnit @relation(fields: [productUnitId], references: [id])
+  isPrimary     Boolean     @default(false) @map("is_primary")
+  isGenerated   Boolean     @default(false) @map("is_generated")
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([productId])
+  @@map("barcodes")
+}
+
+enum PriceTier {
+  RETAIL
+  WHOLESALE
+}
+
+/// ราคาขาย + ประวัติราคา: ราคาปัจจุบันคือแถวที่ effective_to IS NULL
+model ProductPrice {
+  id            String      @id @default(uuid()) @db.Uuid
+  productUnitId String      @map("product_unit_id") @db.Uuid
+  productUnit   ProductUnit @relation(fields: [productUnitId], references: [id])
+  tier          PriceTier
+  minQty        Decimal     @default(1) @map("min_qty") @db.Decimal(18, 4)
+  price         Decimal     @db.Decimal(14, 2)
+  effectiveFrom DateTime    @default(now()) @map("effective_from") @db.Timestamptz(6)
+  effectiveTo   DateTime?   @map("effective_to") @db.Timestamptz(6)
+  createdById   String?     @map("created_by_id") @db.Uuid
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([productUnitId, tier, effectiveTo])
+  @@map("product_prices")
+}
+
+// ───────────────────────── Inventory ─────────────────────────
+
+/// แหล่งความจริงเดียวของจำนวนคงเหลือและต้นทุนเฉลี่ย (ต่อหน่วยฐาน)
+model InventoryBalance {
+  productId   String   @id @map("product_id") @db.Uuid
+  product     Product  @relation(fields: [productId], references: [id])
+  qtyOnHand   Decimal  @default(0) @map("qty_on_hand") @db.Decimal(18, 4)
+  averageCost Decimal  @default(0) @map("average_cost") @db.Decimal(18, 6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("inventory_balances")
+}
+
+enum LotStatus {
+  ACTIVE
+  DEPLETED
+  QUARANTINED
+}
+
+model StockLot {
+  id                 String                   @id @default(uuid()) @db.Uuid
+  productId          String                   @map("product_id") @db.Uuid
+  product            Product                  @relation(fields: [productId], references: [id])
+  lotNo              String                   @map("lot_no")
+  receivedAt         DateTime                 @default(now()) @map("received_at") @db.Timestamptz(6)
+  mfgDate            DateTime?                @map("mfg_date") @db.Date
+  expDate            DateTime?                @map("exp_date") @db.Date
+  qtyReceived        Decimal                  @map("qty_received") @db.Decimal(18, 4)
+  qtyRemaining       Decimal                  @map("qty_remaining") @db.Decimal(18, 4)
+  unitCost           Decimal                  @map("unit_cost") @db.Decimal(18, 6)
+  status             LotStatus                @default(ACTIVE)
+  sourceType         String                   @map("source_type")
+  goodsReceiptItemId String?                  @map("goods_receipt_item_id") @db.Uuid
+  goodsReceiptItem   GoodsReceiptItem?        @relation(fields: [goodsReceiptItemId], references: [id])
+  createdAt          DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  movements          StockMovement[]
+  allocations        SaleItemLotAllocation[]
+
+  @@index([productId, status, expDate])
+  @@index([expDate])
+  @@map("stock_lots")
+}
+
+enum MovementType {
+  OPENING
+  PURCHASE_RECEIPT
+  SALE
+  SALE_VOID
+  SALE_RETURN
+  ADJUSTMENT_IN
+  ADJUSTMENT_OUT
+  COUNT_ADJUSTMENT
+  DAMAGE
+  LOSS
+  EXPIRED_WRITE_OFF
+}
+
+/// สมุดบัญชีสต็อก (append-only) qty_change เป็นหน่วยฐาน มีเครื่องหมาย +/-
+model StockMovement {
+  id           String       @id @default(uuid()) @db.Uuid
+  productId    String       @map("product_id") @db.Uuid
+  product      Product      @relation(fields: [productId], references: [id])
+  lotId        String?      @map("lot_id") @db.Uuid
+  lot          StockLot?    @relation(fields: [lotId], references: [id])
+  type         MovementType
+  qtyChange    Decimal      @map("qty_change") @db.Decimal(18, 4)
+  unitCost     Decimal      @map("unit_cost") @db.Decimal(18, 6)
+  qtyAfter     Decimal      @map("qty_after") @db.Decimal(18, 4)
+  avgCostAfter Decimal      @map("avg_cost_after") @db.Decimal(18, 6)
+  refType      String?      @map("ref_type")
+  refId        String?      @map("ref_id") @db.Uuid
+  reason       String?
+  userId       String?      @map("user_id") @db.Uuid
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([productId, createdAt])
+  @@index([refType, refId])
+  @@index([createdAt])
+  @@map("stock_movements")
+}
+
+enum AdjustmentType {
+  ADJUSTMENT_IN
+  ADJUSTMENT_OUT
+  DAMAGE
+  LOSS
+  EXPIRED_WRITE_OFF
+}
+
+model StockAdjustment {
+  id        String                @id @default(uuid()) @db.Uuid
+  adjNo     String                @unique @map("adj_no")
+  type      AdjustmentType
+  reason    String
+  userId    String                @map("user_id") @db.Uuid
+  createdAt DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  items     StockAdjustmentItem[]
+
+  @@map("stock_adjustments")
+}
+
+model StockAdjustmentItem {
+  id                String          @id @default(uuid()) @db.Uuid
+  stockAdjustmentId String          @map("stock_adjustment_id") @db.Uuid
+  stockAdjustment   StockAdjustment @relation(fields: [stockAdjustmentId], references: [id])
+  productId         String          @map("product_id") @db.Uuid
+  lotId             String?         @map("lot_id") @db.Uuid
+  qty               Decimal         @db.Decimal(18, 4)
+  unitCost          Decimal         @map("unit_cost") @db.Decimal(18, 6)
+  totalCost         Decimal         @map("total_cost") @db.Decimal(14, 2)
+
+  @@map("stock_adjustment_items")
+}
+
+enum StockCountStatus {
+  DRAFT
+  POSTED
+  CANCELLED
+}
+
+model StockCount {
+  id          String           @id @default(uuid()) @db.Uuid
+  countNo     String           @unique @map("count_no")
+  status      StockCountStatus @default(DRAFT)
+  note        String?
+  createdById String           @map("created_by_id") @db.Uuid
+  postedById  String?          @map("posted_by_id") @db.Uuid
+  postedAt    DateTime?        @map("posted_at") @db.Timestamptz(6)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  items       StockCountItem[]
+
+  @@map("stock_counts")
+}
+
+model StockCountItem {
+  id           String     @id @default(uuid()) @db.Uuid
+  stockCountId String     @map("stock_count_id") @db.Uuid
+  stockCount   StockCount @relation(fields: [stockCountId], references: [id], onDelete: Cascade)
+  productId    String     @map("product_id") @db.Uuid
+  systemQty    Decimal    @map("system_qty") @db.Decimal(18, 4)
+  countedQty   Decimal?   @map("counted_qty") @db.Decimal(18, 4)
+  diffQty      Decimal?   @map("diff_qty") @db.Decimal(18, 4)
+  note         String?
+
+  @@unique([stockCountId, productId])
+  @@map("stock_count_items")
+}
+
+// ───────────────────────── Purchasing ─────────────────────────
+
+model Supplier {
+  id             String            @id @default(uuid()) @db.Uuid
+  code           String?           @unique
+  name           String
+  contactName    String?           @map("contact_name")
+  phone          String?
+  address        String?
+  taxId          String?           @map("tax_id")
+  note           String?
+  isActive       Boolean           @default(true) @map("is_active")
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt      DateTime?         @map("deleted_at") @db.Timestamptz(6)
+  purchaseOrders PurchaseOrder[]
+  receipts       GoodsReceipt[]
+  invoices       SupplierInvoice[]
+  payments       SupplierPayment[]
+
+  @@index([name])
+  @@map("suppliers")
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  ORDERED
+  PARTIAL
+  RECEIVED
+  CLOSED
+  CANCELLED
+}
+
+model PurchaseOrder {
+  id           String              @id @default(uuid()) @db.Uuid
+  poNo         String              @unique @map("po_no")
+  supplierId   String              @map("supplier_id") @db.Uuid
+  supplier     Supplier            @relation(fields: [supplierId], references: [id])
+  status       PurchaseOrderStatus @default(DRAFT)
+  orderDate    DateTime            @default(now()) @map("order_date") @db.Timestamptz(6)
+  expectedDate DateTime?           @map("expected_date") @db.Date
+  note         String?
+  subtotal     Decimal             @default(0) @db.Decimal(14, 2)
+  createdById  String              @map("created_by_id") @db.Uuid
+  createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  items        PurchaseOrderItem[]
+  receipts     GoodsReceipt[]
+
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderItem {
+  id              String             @id @default(uuid()) @db.Uuid
+  purchaseOrderId String             @map("purchase_order_id") @db.Uuid
+  purchaseOrder   PurchaseOrder      @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  productId       String             @map("product_id") @db.Uuid
+  productUnitId   String             @map("product_unit_id") @db.Uuid
+  productUnit     ProductUnit        @relation(fields: [productUnitId], references: [id])
+  qty             Decimal            @db.Decimal(18, 4)
+  receivedQty     Decimal            @default(0) @map("received_qty") @db.Decimal(18, 4)
+  unitCost        Decimal            @map("unit_cost") @db.Decimal(18, 6)
+  lineTotal       Decimal            @map("line_total") @db.Decimal(14, 2)
+  grItems         GoodsReceiptItem[]
+
+  @@map("purchase_items")
+}
+
+enum GoodsReceiptStatus {
+  DRAFT
+  POSTED
+  CANCELLED
+}
+
+model GoodsReceipt {
+  id                String             @id @default(uuid()) @db.Uuid
+  grNo              String             @unique @map("gr_no")
+  supplierId        String             @map("supplier_id") @db.Uuid
+  supplier          Supplier           @relation(fields: [supplierId], references: [id])
+  purchaseOrderId   String?            @map("purchase_order_id") @db.Uuid
+  purchaseOrder     PurchaseOrder?     @relation(fields: [purchaseOrderId], references: [id])
+  status            GoodsReceiptStatus @default(DRAFT)
+  receivedDate      DateTime           @default(now()) @map("received_date") @db.Timestamptz(6)
+  invoiceNo         String?            @map("invoice_no")
+  dueDate           DateTime?          @map("due_date") @db.Date
+  subtotal          Decimal            @default(0) @db.Decimal(14, 2)
+  discountAmount    Decimal            @default(0) @map("discount_amount") @db.Decimal(14, 2)
+  freightAmount     Decimal            @default(0) @map("freight_amount") @db.Decimal(14, 2)
+  otherCostAmount   Decimal            @default(0) @map("other_cost_amount") @db.Decimal(14, 2)
+  vatAmount         Decimal            @default(0) @map("vat_amount") @db.Decimal(14, 2)
+  vatIncludedInCost Boolean            @default(true) @map("vat_included_in_cost")
+  totalAmount       Decimal            @default(0) @map("total_amount") @db.Decimal(14, 2)
+  note              String?
+  createdById       String             @map("created_by_id") @db.Uuid
+  postedById        String?            @map("posted_by_id") @db.Uuid
+  postedAt          DateTime?          @map("posted_at") @db.Timestamptz(6)
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  items             GoodsReceiptItem[]
+  invoice           SupplierInvoice?
+
+  @@map("goods_receipts")
+}
+
+model GoodsReceiptItem {
+  id                  String             @id @default(uuid()) @db.Uuid
+  goodsReceiptId      String             @map("goods_receipt_id") @db.Uuid
+  goodsReceipt        GoodsReceipt       @relation(fields: [goodsReceiptId], references: [id], onDelete: Cascade)
+  purchaseOrderItemId String?            @map("purchase_order_item_id") @db.Uuid
+  purchaseOrderItem   PurchaseOrderItem? @relation(fields: [purchaseOrderItemId], references: [id])
+  productId           String             @map("product_id") @db.Uuid
+  productUnitId       String             @map("product_unit_id") @db.Uuid
+  productUnit         ProductUnit        @relation(fields: [productUnitId], references: [id])
+  qty                 Decimal            @db.Decimal(18, 4)
+  factor              Decimal            @db.Decimal(18, 4)
+  baseQty             Decimal            @map("base_qty") @db.Decimal(18, 4)
+  unitCost            Decimal            @map("unit_cost") @db.Decimal(18, 6)
+  lineDiscount        Decimal            @default(0) @map("line_discount") @db.Decimal(14, 2)
+  lineTotal           Decimal            @map("line_total") @db.Decimal(14, 2)
+  allocatedCost       Decimal            @default(0) @map("allocated_cost") @db.Decimal(14, 2)
+  landedUnitCost      Decimal            @default(0) @map("landed_unit_cost") @db.Decimal(18, 6)
+  lotNo               String?            @map("lot_no")
+  mfgDate             DateTime?          @map("mfg_date") @db.Date
+  expDate             DateTime?          @map("exp_date") @db.Date
+  lots                StockLot[]
+
+  @@map("goods_receipt_items")
+}
+
+enum InvoiceStatus {
+  OPEN
+  PARTIAL
+  PAID
+  CANCELLED
+}
+
+model SupplierInvoice {
+  id             String            @id @default(uuid()) @db.Uuid
+  supplierId     String            @map("supplier_id") @db.Uuid
+  supplier       Supplier          @relation(fields: [supplierId], references: [id])
+  goodsReceiptId String?           @unique @map("goods_receipt_id") @db.Uuid
+  goodsReceipt   GoodsReceipt?     @relation(fields: [goodsReceiptId], references: [id])
+  invoiceNo      String?           @map("invoice_no")
+  invoiceDate    DateTime          @default(now()) @map("invoice_date") @db.Timestamptz(6)
+  dueDate        DateTime?         @map("due_date") @db.Date
+  totalAmount    Decimal           @map("total_amount") @db.Decimal(14, 2)
+  paidAmount     Decimal           @default(0) @map("paid_amount") @db.Decimal(14, 2)
+  status         InvoiceStatus     @default(OPEN)
+  note           String?
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  payments       SupplierPayment[]
+
+  @@index([supplierId, status])
+  @@map("supplier_invoices")
+}
+
+enum PaymentMethod {
+  CASH
+  TRANSFER
+}
+
+model SupplierPayment {
+  id                String          @id @default(uuid()) @db.Uuid
+  supplierId        String          @map("supplier_id") @db.Uuid
+  supplier          Supplier        @relation(fields: [supplierId], references: [id])
+  supplierInvoiceId String          @map("supplier_invoice_id") @db.Uuid
+  supplierInvoice   SupplierInvoice @relation(fields: [supplierInvoiceId], references: [id])
+  amount            Decimal         @db.Decimal(14, 2)
+  method            PaymentMethod
+  fromCashDrawer    Boolean         @default(false) @map("from_cash_drawer")
+  cashSessionId     String?         @map("cash_session_id") @db.Uuid
+  reference         String?
+  note              String?
+  paidAt            DateTime        @default(now()) @map("paid_at") @db.Timestamptz(6)
+  userId            String          @map("user_id") @db.Uuid
+
+  @@map("supplier_payments")
+}
+
+// ───────────────────────── Customers & Sales ─────────────────────────
+
+enum CustomerType {
+  RETAIL
+  WHOLESALE
+}
+
+model Customer {
+  id          String       @id @default(uuid()) @db.Uuid
+  code        String?      @unique
+  name        String
+  phone       String?
+  address     String?
+  type        CustomerType @default(RETAIL)
+  creditLimit Decimal      @default(0) @map("credit_limit") @db.Decimal(14, 2)
+  creditDays  Int          @default(30) @map("credit_days")
+  note        String?
+  isActive    Boolean      @default(true) @map("is_active")
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt   DateTime?    @map("deleted_at") @db.Timestamptz(6)
+  sales       Sale[]
+  receivables Receivable[]
+  payments    Payment[]
+
+  @@index([name])
+  @@index([phone])
+  @@map("customers")
+}
+
+enum SaleStatus {
+  COMPLETED
+  VOIDED
+}
+
+model Sale {
+  id                String       @id @default(uuid()) @db.Uuid
+  saleNo            String       @unique @map("sale_no")
+  idempotencyKey    String       @unique @map("idempotency_key")
+  status            SaleStatus   @default(COMPLETED)
+  customerId        String?      @map("customer_id") @db.Uuid
+  customer          Customer?    @relation(fields: [customerId], references: [id])
+  priceTier         PriceTier    @default(RETAIL) @map("price_tier")
+  cashierId         String       @map("cashier_id") @db.Uuid
+  cashSessionId     String       @map("cash_session_id") @db.Uuid
+  cashSession       CashSession  @relation(fields: [cashSessionId], references: [id])
+  subtotal          Decimal      @db.Decimal(14, 2)
+  lineDiscountTotal Decimal      @map("line_discount_total") @db.Decimal(14, 2)
+  billDiscount      Decimal      @map("bill_discount") @db.Decimal(14, 2)
+  total             Decimal      @db.Decimal(14, 2)
+  totalCost         Decimal      @map("total_cost") @db.Decimal(14, 2)
+  paidAmount        Decimal      @map("paid_amount") @db.Decimal(14, 2)
+  creditAmount      Decimal      @map("credit_amount") @db.Decimal(14, 2)
+  cashTendered      Decimal      @default(0) @map("cash_tendered") @db.Decimal(14, 2)
+  changeAmount      Decimal      @default(0) @map("change_amount") @db.Decimal(14, 2)
+  note              String?
+  source            String       @default("ONLINE")
+  clientCreatedAt   DateTime?    @map("client_created_at") @db.Timestamptz(6)
+  soldAt            DateTime     @default(now()) @map("sold_at") @db.Timestamptz(6)
+  printCount        Int          @default(0) @map("print_count")
+  voidedAt          DateTime?    @map("voided_at") @db.Timestamptz(6)
+  voidedById        String?      @map("voided_by_id") @db.Uuid
+  voidReason        String?      @map("void_reason")
+  items             SaleItem[]
+  payments          Payment[]
+  receivable        Receivable?
+  returns           SaleReturn[]
+
+  @@index([soldAt])
+  @@index([customerId])
+  @@index([cashierId, soldAt])
+  @@index([status, soldAt])
+  @@map("sales")
+}
+
+model SaleItem {
+  id                String                  @id @default(uuid()) @db.Uuid
+  saleId            String                  @map("sale_id") @db.Uuid
+  sale              Sale                    @relation(fields: [saleId], references: [id])
+  lineNo            Int                     @map("line_no")
+  productId         String                  @map("product_id") @db.Uuid
+  product           Product                 @relation(fields: [productId], references: [id])
+  productUnitId     String                  @map("product_unit_id") @db.Uuid
+  productUnit       ProductUnit             @relation(fields: [productUnitId], references: [id])
+  productName       String                  @map("product_name")
+  unitName          String                  @map("unit_name")
+  qty               Decimal                 @db.Decimal(18, 4)
+  factor            Decimal                 @db.Decimal(18, 4)
+  baseQty           Decimal                 @map("base_qty") @db.Decimal(18, 4)
+  listPrice         Decimal                 @map("list_price") @db.Decimal(14, 2)
+  unitPrice         Decimal                 @map("unit_price") @db.Decimal(14, 2)
+  priceOverridden   Boolean                 @default(false) @map("price_overridden")
+  promotionId       String?                 @map("promotion_id") @db.Uuid
+  promotionName     String?                 @map("promotion_name")
+  promoDiscount     Decimal                 @default(0) @map("promo_discount") @db.Decimal(14, 2)
+  manualDiscount    Decimal                 @default(0) @map("manual_discount") @db.Decimal(14, 2)
+  lineDiscount      Decimal                 @map("line_discount") @db.Decimal(14, 2)
+  lineTotal         Decimal                 @map("line_total") @db.Decimal(14, 2)
+  billDiscountShare Decimal                 @map("bill_discount_share") @db.Decimal(14, 2)
+  netAmount         Decimal                 @map("net_amount") @db.Decimal(14, 2)
+  unitCostSnapshot  Decimal                 @map("unit_cost_snapshot") @db.Decimal(18, 6)
+  costTotal         Decimal                 @map("cost_total") @db.Decimal(14, 2)
+  returnedBaseQty   Decimal                 @default(0) @map("returned_base_qty") @db.Decimal(18, 4)
+  allocations       SaleItemLotAllocation[]
+  returnItems       SaleReturnItem[]
+
+  @@index([saleId])
+  @@index([productId])
+  @@map("sale_items")
+}
+
+/// ตัดสินค้าจากล็อตใด (FEFO) เพื่อตรวจย้อนหลังได้
+model SaleItemLotAllocation {
+  id              String   @id @default(uuid()) @db.Uuid
+  saleItemId      String   @map("sale_item_id") @db.Uuid
+  saleItem        SaleItem @relation(fields: [saleItemId], references: [id])
+  lotId           String   @map("lot_id") @db.Uuid
+  lot             StockLot @relation(fields: [lotId], references: [id])
+  baseQty         Decimal  @map("base_qty") @db.Decimal(18, 4)
+  returnedBaseQty Decimal  @default(0) @map("returned_base_qty") @db.Decimal(18, 4)
+
+  @@index([saleItemId])
+  @@index([lotId])
+  @@map("sale_item_lot_allocations")
+}
+
+enum PaymentKind {
+  SALE
+  DEBT_COLLECTION
+}
+
+/// เงินที่ "ได้รับจริง" — ขายเชื่อไม่สร้าง payment (สร้าง receivable แทน)
+model Payment {
+  id            String                  @id @default(uuid()) @db.Uuid
+  kind          PaymentKind
+  method        PaymentMethod
+  amount        Decimal                 @db.Decimal(14, 2)
+  saleId        String?                 @map("sale_id") @db.Uuid
+  sale          Sale?                   @relation(fields: [saleId], references: [id])
+  customerId    String?                 @map("customer_id") @db.Uuid
+  customer      Customer?               @relation(fields: [customerId], references: [id])
+  reference     String?
+  note          String?
+  cashSessionId String?                 @map("cash_session_id") @db.Uuid
+  receivedById  String                  @map("received_by_id") @db.Uuid
+  verifiedById  String?                 @map("verified_by_id") @db.Uuid
+  verifiedAt    DateTime?               @map("verified_at") @db.Timestamptz(6)
+  receiptNo     String?                 @unique @map("receipt_no")
+  voidedAt      DateTime?               @map("voided_at") @db.Timestamptz(6)
+  createdAt     DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  receivableTxns ReceivableTransaction[]
+
+  @@index([saleId])
+  @@index([createdAt])
+  @@index([kind, createdAt])
+  @@map("payments")
+}
+
+enum ReceivableStatus {
+  OPEN
+  PAID
+  CANCELLED
+}
+
+model Receivable {
+  id             String                  @id @default(uuid()) @db.Uuid
+  customerId     String                  @map("customer_id") @db.Uuid
+  customer       Customer                @relation(fields: [customerId], references: [id])
+  saleId         String                  @unique @map("sale_id") @db.Uuid
+  sale           Sale                    @relation(fields: [saleId], references: [id])
+  originalAmount Decimal                 @map("original_amount") @db.Decimal(14, 2)
+  balance        Decimal                 @db.Decimal(14, 2)
+  dueDate        DateTime                @map("due_date") @db.Date
+  status         ReceivableStatus        @default(OPEN)
+  createdAt      DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+  transactions   ReceivableTransaction[]
+
+  @@index([customerId, status])
+  @@index([status, dueDate])
+  @@map("receivables")
+}
+
+enum ReceivableTxnType {
+  CHARGE
+  PAYMENT
+  RETURN_CREDIT
+  VOID
+}
+
+model ReceivableTransaction {
+  id           String            @id @default(uuid()) @db.Uuid
+  receivableId String            @map("receivable_id") @db.Uuid
+  receivable   Receivable        @relation(fields: [receivableId], references: [id])
+  type         ReceivableTxnType
+  amount       Decimal           @db.Decimal(14, 2)
+  balanceAfter Decimal           @map("balance_after") @db.Decimal(14, 2)
+  paymentId    String?           @map("payment_id") @db.Uuid
+  payment      Payment?          @relation(fields: [paymentId], references: [id])
+  saleReturnId String?           @map("sale_return_id") @db.Uuid
+  note         String?
+  userId       String            @map("user_id") @db.Uuid
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([receivableId])
+  @@map("receivable_transactions")
+}
+
+enum ReturnDisposition {
+  RESTOCK
+  DAMAGED
+}
+
+model SaleReturn {
+  id            String           @id @default(uuid()) @db.Uuid
+  returnNo      String           @unique @map("return_no")
+  idempotencyKey String          @unique @map("idempotency_key")
+  saleId        String           @map("sale_id") @db.Uuid
+  sale          Sale             @relation(fields: [saleId], references: [id])
+  reason        String
+  amount        Decimal          @db.Decimal(14, 2)
+  costTotal     Decimal          @map("cost_total") @db.Decimal(14, 2)
+  creditApplied Decimal          @default(0) @map("credit_applied") @db.Decimal(14, 2)
+  refundAmount  Decimal          @default(0) @map("refund_amount") @db.Decimal(14, 2)
+  userId        String           @map("user_id") @db.Uuid
+  cashSessionId String?          @map("cash_session_id") @db.Uuid
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  items         SaleReturnItem[]
+  refunds       Refund[]
+
+  @@index([saleId])
+  @@index([createdAt])
+  @@map("sale_returns")
+}
+
+model SaleReturnItem {
+  id               String            @id @default(uuid()) @db.Uuid
+  saleReturnId     String            @map("sale_return_id") @db.Uuid
+  saleReturn       SaleReturn        @relation(fields: [saleReturnId], references: [id])
+  saleItemId       String            @map("sale_item_id") @db.Uuid
+  saleItem         SaleItem          @relation(fields: [saleItemId], references: [id])
+  qty              Decimal           @db.Decimal(18, 4)
+  baseQty          Decimal           @map("base_qty") @db.Decimal(18, 4)
+  amount           Decimal           @db.Decimal(14, 2)
+  unitCostSnapshot Decimal           @map("unit_cost_snapshot") @db.Decimal(18, 6)
+  costTotal        Decimal           @map("cost_total") @db.Decimal(14, 2)
+  disposition      ReturnDisposition
+
+  @@map("sale_return_items")
+}
+
+model Refund {
+  id            String        @id @default(uuid()) @db.Uuid
+  saleReturnId  String        @map("sale_return_id") @db.Uuid
+  saleReturn    SaleReturn    @relation(fields: [saleReturnId], references: [id])
+  method        PaymentMethod
+  amount        Decimal       @db.Decimal(14, 2)
+  reference     String?
+  cashSessionId String?       @map("cash_session_id") @db.Uuid
+  userId        String        @map("user_id") @db.Uuid
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("refunds")
+}
+
+// ───────────────────────── Expenses ─────────────────────────
+
+model ExpenseCategory {
+  id        String    @id @default(uuid()) @db.Uuid
+  name      String    @unique
+  isActive  Boolean   @default(true) @map("is_active")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  expenses  Expense[]
+
+  @@map("expense_categories")
+}
+
+enum ExpenseMethod {
+  CASH
+  TRANSFER
+  OTHER
+}
+
+model Expense {
+  id             String          @id @default(uuid()) @db.Uuid
+  expenseNo      String          @unique @map("expense_no")
+  categoryId     String          @map("category_id") @db.Uuid
+  category       ExpenseCategory @relation(fields: [categoryId], references: [id])
+  description    String
+  amount         Decimal         @db.Decimal(14, 2)
+  paidDate       DateTime        @map("paid_date") @db.Date
+  method         ExpenseMethod
+  fromCashDrawer Boolean         @default(false) @map("from_cash_drawer")
+  cashSessionId  String?         @map("cash_session_id") @db.Uuid
+  attachmentPath String?         @map("attachment_path")
+  userId         String          @map("user_id") @db.Uuid
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  voidedAt       DateTime?       @map("voided_at") @db.Timestamptz(6)
+  voidedById     String?         @map("voided_by_id") @db.Uuid
+  voidReason     String?         @map("void_reason")
+
+  @@index([paidDate])
+  @@map("expenses")
+}
+
+// ───────────────────────── Promotions ─────────────────────────
+
+enum PromotionType {
+  PERCENT_OFF
+  AMOUNT_OFF
+  FIXED_PRICE
+  BUY_X_GET_Y
+  QTY_DISCOUNT
+}
+
+enum PromotionTier {
+  ALL
+  RETAIL
+  WHOLESALE
+}
+
+model Promotion {
+  id          String              @id @default(uuid()) @db.Uuid
+  name        String
+  type        PromotionType
+  value       Decimal?            @db.Decimal(14, 4)
+  buyQty      Decimal?            @map("buy_qty") @db.Decimal(18, 4)
+  getQty      Decimal?            @map("get_qty") @db.Decimal(18, 4)
+  minQty      Decimal?            @map("min_qty") @db.Decimal(18, 4)
+  priority    Int                 @default(0)
+  tier        PromotionTier       @default(ALL)
+  startAt     DateTime            @map("start_at") @db.Timestamptz(6)
+  endAt       DateTime?           @map("end_at") @db.Timestamptz(6)
+  daysOfWeek  Int[]               @map("days_of_week")
+  startTime   String?             @map("start_time")
+  endTime     String?             @map("end_time")
+  isActive    Boolean             @default(true) @map("is_active")
+  createdById String              @map("created_by_id") @db.Uuid
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  products    PromotionProduct[]
+  categories  PromotionCategory[]
+
+  @@map("promotions")
+}
+
+model PromotionProduct {
+  promotionId String    @map("promotion_id") @db.Uuid
+  promotion   Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+  productId   String    @map("product_id") @db.Uuid
+  product     Product   @relation(fields: [productId], references: [id])
+
+  @@id([promotionId, productId])
+  @@map("promotion_products")
+}
+
+model PromotionCategory {
+  promotionId String    @map("promotion_id") @db.Uuid
+  promotion   Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+  categoryId  String    @map("category_id") @db.Uuid
+  category    Category  @relation(fields: [categoryId], references: [id])
+
+  @@id([promotionId, categoryId])
+  @@map("promotion_categories")
+}
+
+// ───────────────────────── Cash drawer ─────────────────────────
+
+enum CashSessionStatus {
+  OPEN
+  CLOSED
+}
+
+model CashSession {
+  id           String            @id @default(uuid()) @db.Uuid
+  sessionNo    String            @unique @map("session_no")
+  status       CashSessionStatus @default(OPEN)
+  openedById   String            @map("opened_by_id") @db.Uuid
+  openedAt     DateTime          @default(now()) @map("opened_at") @db.Timestamptz(6)
+  openingFloat Decimal           @map("opening_float") @db.Decimal(14, 2)
+  closedById   String?           @map("closed_by_id") @db.Uuid
+  closedAt     DateTime?         @map("closed_at") @db.Timestamptz(6)
+  expectedCash Decimal?          @map("expected_cash") @db.Decimal(14, 2)
+  countedCash  Decimal?          @map("counted_cash") @db.Decimal(14, 2)
+  difference   Decimal?          @db.Decimal(14, 2)
+  note         String?
+  movements    CashMovement[]
+  sales        Sale[]
+
+  @@index([status])
+  @@map("cash_sessions")
+}
+
+enum CashMovementType {
+  OPENING_FLOAT
+  CASH_SALE
+  DEBT_COLLECTION
+  PAY_IN
+  PAY_OUT
+  REFUND
+  EXPENSE
+  SALE_VOID
+  SUPPLIER_PAYMENT
+}
+
+/// ทุกการเคลื่อนไหวของเงินสดในลิ้นชัก (amount มีเครื่องหมาย +/-)
+model CashMovement {
+  id            String           @id @default(uuid()) @db.Uuid
+  cashSessionId String           @map("cash_session_id") @db.Uuid
+  cashSession   CashSession      @relation(fields: [cashSessionId], references: [id])
+  type          CashMovementType
+  amount        Decimal          @db.Decimal(14, 2)
+  refType       String?          @map("ref_type")
+  refId         String?          @map("ref_id") @db.Uuid
+  note          String?
+  userId        String           @map("user_id") @db.Uuid
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([cashSessionId])
+  @@map("cash_movements")
+}
+
+// ───────────────────────── System ─────────────────────────
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String?  @map("user_id") @db.Uuid
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String?  @map("entity_id")
+  before     Json?
+  after      Json?
+  ip         String?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@index([userId])
+  @@map("audit_logs")
+}
+
+model AppSetting {
+  key         String   @id
+  value       Json
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedById String?  @map("updated_by_id") @db.Uuid
+
+  @@map("app_settings")
+}
+
+model DocumentSequence {
+  key       String @id
+  lastValue Int    @default(0) @map("last_value")
+
+  @@map("document_sequences")
+}
+
+/// ประวัติการรับรายการจากคิว offline (ฝั่ง server) ใช้ตรวจ/แสดง Sync History
+model SyncQueue {
+  id             String    @id @default(uuid()) @db.Uuid
+  idempotencyKey String    @map("idempotency_key")
+  type           String
+  status         String
+  deviceId       String?   @map("device_id")
+  userId         String?   @map("user_id") @db.Uuid
+  resultRefId    String?   @map("result_ref_id")
+  error          String?
+  receivedAt     DateTime  @default(now()) @map("received_at") @db.Timestamptz(6)
+
+  @@index([idempotencyKey])
+  @@index([receivedAt])
+  @@map("sync_queue")
+}
+
+model BackupLog {
+  id         String    @id @default(uuid()) @db.Uuid
+  kind       String
+  status     String
+  filePath   String?   @map("file_path")
+  sizeBytes  BigInt?   @map("size_bytes")
+  checksum   String?
+  message    String?
+  userId     String?   @map("user_id") @db.Uuid
+  startedAt  DateTime  @default(now()) @map("started_at") @db.Timestamptz(6)
+  finishedAt DateTime? @map("finished_at") @db.Timestamptz(6)
+
+  @@index([startedAt])
+  @@map("backup_logs")
+}

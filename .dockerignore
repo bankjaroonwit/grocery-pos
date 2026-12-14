@@ -1,0 +1,14 @@
+**/node_modules
+**/dist
+**/.dev-db
+**/.test-db
+**/.e2e-db
+**/.test-db-backups
+**/.test-uploads
+**/uploads
+**/backups
+**/.env
+data
+test-results
+playwright-report
+.git
