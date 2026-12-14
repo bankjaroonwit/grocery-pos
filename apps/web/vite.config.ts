@@ -28,7 +28,7 @@ export default defineConfig({
         // แอปเปิดได้แม้ server ล่ม (ใช้ไฟล์ที่ cache ไว้) — ข้อมูล API ไม่ cache ที่นี่ (ใช้ IndexedDB แทน)
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api/, /^\/uploads/],
-        globPatterns: ['**/*.{js,css,html,svg,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,woff2,wasm}'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },
     }),
