@@ -21,11 +21,11 @@ test.describe.serial('ขั้นตอนหลักของร้าน', (
     await page.goto('/pos');
     await page.evaluate(() => { window.print = () => {}; });
     const search = page.getByLabel('ค้นหาสินค้า');
-    await search.fill('8850999000011');
+    await search.fill('8850999000015');
     await search.press('Enter');
-    await search.fill('8850999000011');
+    await search.fill('8850999000015');
     await search.press('Enter');
-    await search.fill('8850999000042');
+    await search.fill('8850999000046');
     await search.press('Enter');
     await expect(page.getByTestId('pos-total')).toHaveText('203.00');
     await page.keyboard.press('F9');
@@ -45,7 +45,7 @@ test.describe.serial('ขั้นตอนหลักของร้าน', (
     await page.goto('/pos');
     await page.evaluate(() => { window.print = () => {}; });
     const search = page.getByLabel('ค้นหาสินค้า');
-    await search.fill('8850999000059');
+    await search.fill('8850999000053');
     await search.press('Enter');
     await page.keyboard.press('F9');
     await page.getByTestId('cash-input').fill('35');
@@ -65,7 +65,7 @@ test.describe.serial('ขั้นตอนหลักของร้าน', (
     await page.keyboard.press('F8');
     await page.getByRole('button', { name: /คุณสมศรี/ }).click();
     const search = page.getByLabel('ค้นหาสินค้า');
-    await search.fill('8850999000066');
+    await search.fill('8850999000060');
     await search.press('Enter');
     await page.keyboard.press('F9');
     await page.getByTestId('cash-input').fill('20');
@@ -89,7 +89,7 @@ test.describe.serial('ขั้นตอนหลักของร้าน', (
     await page.getByRole('button', { name: 'เพิ่มสินค้า' }).click();
     await page.getByLabel('ชื่อสินค้า *').fill('สินค้าบาร์โค้ดซ้ำ');
     await page.getByRole('button', { name: '+ เพิ่มบาร์โค้ด' }).click();
-    await page.locator('input.font-mono').last().fill('8850999000011');
+    await page.locator('input.font-mono').last().fill('8850999000015');
     await page.getByPlaceholder('ราคา').first().fill('10');
     await page.getByRole('button', { name: 'บันทึก', exact: true }).click();
     await expect(page.getByText(/ถูกใช้แล้ว/)).toBeVisible();
