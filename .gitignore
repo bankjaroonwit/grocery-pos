@@ -13,3 +13,8 @@ apps/server/uploads/
 *.log
 
 .e2e-db/
+
+# demo (GitHub Pages) — ไฟล์ที่สร้างอัตโนมัติ
+apps/demo/generated/
+apps/demo/prisma/
+.test-db-backups/

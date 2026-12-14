@@ -3,6 +3,7 @@ import { formatBaht, formatQty, promptPayPayload } from '@grocery-pos/shared';
 import type { Settings } from './context';
 import { post } from './api';
 import { fmtDateTime } from './format';
+import { uploadUrl } from './demo';
 
 /**
  * ระบบพิมพ์ใบเสร็จ
@@ -39,7 +40,7 @@ export interface ReceiptSale {
 function header(settings: Settings, title: string): Line[] {
   const s = settings.shop;
   const lines: Line[] = [];
-  if (settings.printing.showLogo && s.logoPath) lines.push({ t: 'img', src: `/uploads/${s.logoPath}`, width: 0.45 });
+  if (settings.printing.showLogo && s.logoPath) lines.push({ t: 'img', src: uploadUrl(s.logoPath), width: 0.45 });
   lines.push({ t: 'text', text: s.name || 'ร้านค้า', align: 'center', bold: true, size: 'lg' });
   if (s.branch) lines.push({ t: 'text', text: s.branch, align: 'center' });
   if (s.address) lines.push({ t: 'text', text: s.address, align: 'center', size: 'sm' });

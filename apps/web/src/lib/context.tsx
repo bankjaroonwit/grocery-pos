@@ -3,6 +3,7 @@ import type { PermissionCode } from '@grocery-pos/shared';
 import { get } from './api';
 import { pendingCount } from './offline';
 import { syncPending } from './sync';
+import { DEMO, demoFetch } from './demo';
 
 export interface Me {
   id: string;
@@ -91,7 +92,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     let stop = false;
     const check = async () => {
       try {
-        const r = await fetch('/api/health', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+        const r = DEMO ? await demoFetch('GET', '/health', undefined) : await fetch('/api/health', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
         const j = r.ok ? await r.json() : null;
         const ok = !!j?.ok;
         if (!stop) {

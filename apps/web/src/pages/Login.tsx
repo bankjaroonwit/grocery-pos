@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { get, post, errorMessage } from '../lib/api';
 import { useApp } from '../lib/context';
 import { Spinner } from '../components/ui';
+import { DEMO, demoPassword, uploadUrl } from '../lib/demo';
 
 export function LoginPage() {
   const { refreshMe, needsSetup, online } = useApp();
@@ -38,10 +39,21 @@ export function LoginPage() {
     <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-brand-50 to-slate-100 p-4">
       <form onSubmit={submit} className="card w-full max-w-sm space-y-4 p-6">
         <div className="text-center">
-          {shop?.logoPath && <img src={`/uploads/${shop.logoPath}`} alt="" className="mx-auto mb-2 h-16" />}
+          {shop?.logoPath && <img src={uploadUrl(shop.logoPath)} alt="" className="mx-auto mb-2 h-16" />}
           <h1 className="text-2xl font-bold text-brand-700">GROCERY POS</h1>
           <p className="text-sm text-slate-500">{shop?.name}</p>
         </div>
+        {DEMO && (
+          <div className="rounded-lg bg-sky-50 p-3 text-sm text-sky-900">
+            <div className="font-semibold">โหมดเดโม — ลองใช้ได้เลย</div>
+            <div className="mt-1">ผู้ใช้ <b>admin</b> (เจ้าของร้าน) หรือ <b>cashier</b> (แคชเชียร์) รหัสผ่าน <b>{demoPassword()}</b></div>
+            <div className="mt-2 flex gap-2">
+              <button type="button" className="btn-secondary btn-sm" onClick={() => { setU('admin'); setP(demoPassword()); }}>ใส่บัญชีเจ้าของร้าน</button>
+              <button type="button" className="btn-secondary btn-sm" onClick={() => { setU('cashier'); setP(demoPassword()); }}>ใส่บัญชีแคชเชียร์</button>
+            </div>
+            <div className="mt-2 text-xs text-sky-800">ข้อมูลเก็บในเบราว์เซอร์นี้เท่านั้น ไม่ส่งไปที่ไหน</div>
+          </div>
+        )}
         {!online && <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">ติดต่อเครื่อง Server ไม่ได้ กรุณาตรวจสอบว่าเปิดเครื่อง Server และเชื่อมต่อ Wi-Fi/LAN ของร้านแล้ว</div>}
         {needsSetup && <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">ตั้งค่าครั้งแรก: สร้างบัญชีผู้ดูแลระบบ (Admin)</div>}
         {needsSetup && (

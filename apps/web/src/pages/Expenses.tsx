@@ -6,6 +6,7 @@ import { useApp } from '../lib/context';
 import { baht, fmtDate, monthStartStr, todayStr } from '../lib/format';
 import { Page } from '../components/Layout';
 import { AsyncButton, Badge, DateRange, Field, Modal, PageHeader, QueryView, useConfirm, useToast } from '../components/ui';
+import { uploadUrl } from '../lib/demo';
 
 interface Expense { id: string; expenseNo: string; description: string; amount: string; paidDate: string; method: string; fromCashDrawer: boolean; attachmentPath: string | null; voidedAt: string | null; voidReason: string | null; category: { name: string } }
 
@@ -38,7 +39,7 @@ export function ExpensesPage() {
           <table className="table-base"><thead><tr><th>วันที่</th><th>เลขที่</th><th>หมวด</th><th>รายละเอียด</th><th>วิธีจ่าย</th><th className="num">จำนวนเงิน</th><th /></tr></thead>
             <tbody className="divide-y">{d.items.map((e) => (
               <tr key={e.id} className={e.voidedAt ? 'text-slate-400 line-through' : ''}><td>{fmtDate(e.paidDate.slice(0, 10))}</td><td className="font-mono text-xs">{e.expenseNo}</td><td>{e.category.name}</td>
-                <td>{e.description}{e.attachmentPath && <a href={`/uploads/${e.attachmentPath}`} target="_blank" rel="noreferrer" className="ml-2 inline-flex text-sky-600"><Paperclip size={14} /></a>}{e.voidedAt && <div className="text-xs no-underline">ยกเลิก: {e.voidReason}</div>}</td>
+                <td>{e.description}{e.attachmentPath && <a href={uploadUrl(e.attachmentPath)} target="_blank" rel="noreferrer" className="ml-2 inline-flex text-sky-600"><Paperclip size={14} /></a>}{e.voidedAt && <div className="text-xs no-underline">ยกเลิก: {e.voidReason}</div>}</td>
                 <td>{e.method === 'CASH' ? 'เงินสด' : e.method === 'TRANSFER' ? 'โอน' : 'อื่น ๆ'}{e.fromCashDrawer && <Badge color="amber">จากลิ้นชัก</Badge>}</td><td className="num">{baht(e.amount)}</td>
                 <td>{can('expenses.manage') && !e.voidedAt && <button className="btn-ghost btn-sm text-red-600" onClick={() => voidIt(e)}>ยกเลิก</button>}</td></tr>
             ))}</tbody></table>

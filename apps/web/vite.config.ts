@@ -2,10 +2,15 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
+// โหมดเดโม (GitHub Pages): VITE_DEMO=1, DEMO_BASE=/grocery-pos/ — ไม่มี service worker
+const demo = process.env.VITE_DEMO === '1';
+
 export default defineConfig({
+  base: demo ? (process.env.DEMO_BASE ?? '/') : '/',
   plugins: [
     react(),
     VitePWA({
+      disable: demo,
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
       manifest: {

@@ -7,6 +7,7 @@ import {
 import type { PermissionCode } from '@grocery-pos/shared';
 import { useApp } from '../lib/context';
 import { post } from '../lib/api';
+import { DEMO, resetDemo } from '../lib/demo';
 
 interface NavItem { to: string; label: string; icon: ReactNode; perms: PermissionCode[] }
 const NAV: NavItem[] = [
@@ -91,6 +92,12 @@ export function Layout({ children }: { children: ReactNode }) {
           <div className="hidden text-sm text-slate-500 lg:block">{me?.fullName} · {me?.roleName}</div>
           <StatusPill />
         </header>
+        {DEMO && (
+          <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-sky-600 px-3 py-1 text-center text-xs text-white">
+            <span>โหมดเดโม: ระบบจริงทั้งตัวรันในเบราว์เซอร์ ข้อมูลอยู่ในเครื่องนี้เท่านั้น</span>
+            <button type="button" className="underline" onClick={() => { if (confirm('ล้างข้อมูลเดโมทั้งหมดแล้วเริ่มใหม่?')) resetDemo(); }}>ล้างข้อมูลเดโม</button>
+          </div>
+        )}
         <main className="flex-1 overflow-y-auto"><ErrorBoundary>{children}</ErrorBoundary></main>
       </div>
     </div>

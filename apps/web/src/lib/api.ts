@@ -1,4 +1,6 @@
 /** API client: ส่ง cookie session + header กัน CSRF ทุกครั้ง */
+import { DEMO, demoFetch } from './demo';
+
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public details?: unknown) {
     super(message);
@@ -17,7 +19,9 @@ export async function api<T = unknown>(method: string, url: string, body?: Json 
   const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
   let res: Response;
   try {
-    res = await fetch(`/api${url}`, {
+    res = DEMO
+      ? await demoFetch(method, url, isForm || body === undefined ? body : JSON.parse(JSON.stringify(body)))
+      : await fetch(`/api${url}`, {
       method,
       credentials: 'same-origin',
       headers: { 'X-Requested-With': 'grocery-pos', ...(body && !isForm ? { 'Content-Type': 'application/json' } : {}) },
@@ -63,6 +67,19 @@ export function errorMessage(e: unknown): string {
 
 /** ดาวน์โหลดไฟล์รายงาน (CSV/XLSX) */
 export function downloadUrl(url: string) {
+  if (DEMO) {
+    void demoFetch('GET', url, undefined).then(async (res) => {
+      if (!res.ok) return alert('ดาวน์โหลดไม่สำเร็จ');
+      const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? 'export';
+      const href = URL.createObjectURL(await res.blob());
+      const a = document.createElement('a');
+      a.href = href;
+      a.download = name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(href), 10_000);
+    });
+    return;
+  }
   const a = document.createElement('a');
   a.href = `/api${url}`;
   a.rel = 'noopener';

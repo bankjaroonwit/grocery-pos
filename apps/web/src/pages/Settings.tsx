@@ -4,6 +4,7 @@ import { useApp, type Settings } from '../lib/context';
 import { linesToHtml, printLines, saleReceiptLines, testLines, type ReceiptSale } from '../lib/receipt';
 import { Page } from '../components/Layout';
 import { AsyncButton, Field, PageHeader, Tabs, useToast } from '../components/ui';
+import { uploadUrl } from '../lib/demo';
 
 type Tab = 'shop' | 'tax' | 'printing' | 'inventory' | 'backup' | 'offline';
 
@@ -56,7 +57,7 @@ export function SettingsPage() {
             <Field label="ข้อความท้ายใบเสร็จ" className="sm:col-span-2"><input className="input" value={s.shop.receiptFooter} onChange={(e) => upd('shop', { receiptFooter: e.target.value })} /></Field>
             <div className="sm:col-span-2">
               <label className="label">โลโก้ร้าน</label>
-              {s.shop.logoPath && <img src={`/uploads/${s.shop.logoPath}`} alt="โลโก้" className="mb-2 h-16" />}
+              {s.shop.logoPath && <img src={uploadUrl(s.shop.logoPath)} alt="โลโก้" className="mb-2 h-16" />}
               <div className="flex gap-2"><input ref={logo} type="file" accept="image/png,image/jpeg,image/webp" className="input" /><AsyncButton className="btn-secondary" onClick={uploadLogo}>อัปโหลด</AsyncButton></div>
             </div>
           </div>

@@ -9,6 +9,7 @@ packages/shared/   pricing engine, money (decimal.js), WAC, permissions, promptp
 apps/server/       Express 5 + Prisma 6 (PostgreSQL 17) — src/{routes,services,lib,middleware}, prisma/, test/, scripts/
 apps/web/          React 19 + Vite 7 + Tailwind 3 + PWA — src/{pages,components,lib}, e2e/
 apps/print-agent/  Node ล้วน ส่ง ESC/POS ไปเครื่องพิมพ์ USB/LAN
+apps/demo/         เดโม GitHub Pages: bundle โค้ด server ตัวจริง + PGlite (Postgres WASM) ให้รันในเบราว์เซอร์
 docker/, Dockerfile, docker-compose.yml, docs/
 ```
 
@@ -63,3 +64,5 @@ npx tsc --noEmit -p apps/server ; npx tsc --noEmit -p apps/web
 - `npm run build -w apps/server` ต้องหยุด dev server ก่อน (Prisma DLL ถูกล็อก)
 - `seed:demo` สำหรับ dev เท่านั้น
 - เอกสารใน `docs/` ต้องอัปเดตเมื่อเปลี่ยนกฎธุรกิจ/API
+- เดโม (`apps/demo`) ใช้โค้ด server ชุดเดียวกัน — ถ้า server เพิ่ม import โมดูล Node ใหม่ ต้องเพิ่ม shim ใน `apps/demo/src/shims` + alias ใน `scripts/build-backend.mjs`
+  ทดสอบ: `node apps/demo/scripts/build.mjs` แล้ว `node apps/demo/scripts/serve.mjs` → http://localhost:4173/grocery-pos/ ; push เข้า main = deploy อัตโนมัติ (GitHub Actions)

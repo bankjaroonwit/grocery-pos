@@ -1,0 +1,16 @@
+{
+  "name": "@grocery-pos/demo",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "generate": "node scripts/generate.mjs",
+    "build": "node scripts/build.mjs"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.3.15",
+    "pglite-prisma-adapter": "0.6.1",
+    "@noble/hashes": "^1.8.0",
+    "buffer": "^6.0.3"
+  }
+}

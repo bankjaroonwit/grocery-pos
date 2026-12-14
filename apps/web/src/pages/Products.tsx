@@ -8,6 +8,7 @@ import { baht, fmtDateTime, formatQty } from '../lib/format';
 import { printHtml } from '../lib/receipt';
 import { Page } from '../components/Layout';
 import { AsyncButton, Badge, Field, Modal, PageHeader, Pagination, QueryView, useToast } from '../components/ui';
+import { uploadUrl } from '../lib/demo';
 
 interface Ref { id: string; name: string }
 interface PriceRow { tier: 'RETAIL' | 'WHOLESALE'; minQty: string; price: string }
@@ -65,7 +66,7 @@ export function ProductsPage() {
                     const qty = Number(p.balance?.qtyOnHand ?? 0);
                     return (
                       <tr key={p.id} className="hover:bg-slate-50">
-                        <td>{p.imagePath ? <img src={`/uploads/${p.imagePath}`} alt="" className="h-10 w-10 rounded object-cover" /> : <div className="h-10 w-10 rounded bg-slate-100" />}</td>
+                        <td>{p.imagePath ? <img src={uploadUrl(p.imagePath)} alt="" className="h-10 w-10 rounded object-cover" /> : <div className="h-10 w-10 rounded bg-slate-100" />}</td>
                         <td className="font-mono text-xs">{p.sku}</td>
                         <td><div className="font-medium">{p.name}</div>{!p.isActive && <Badge color="red">ปิดใช้งาน</Badge>}{p.trackExpiry && <Badge color="blue">ติดตามวันหมดอายุ</Badge>}</td>
                         <td>{p.category?.name ?? '-'}</td>

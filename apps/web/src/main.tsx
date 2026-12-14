@@ -1,8 +1,9 @@
-import { StrictMode } from 'react';
+import { ReactNode, StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { registerSW } from 'virtual:pwa-register';
+import { DEMO, bootDemo, resetDemo } from './lib/demo';
 import './index.css';
 import { AppProvider, useApp } from './lib/context';
 import { ConfirmProvider, Loading, ToastProvider } from './components/ui';
@@ -24,7 +25,37 @@ import { AccountPage, AuditPage, BackupsPage, UsersPage } from './pages/Admin';
 import { ScanPage } from './pages/Scan';
 import { SyncPage } from './pages/Sync';
 
-registerSW({ immediate: true });
+if (!DEMO) registerSW({ immediate: true });
+
+/** โหมดเดโม: รอให้ฐานข้อมูลในเบราว์เซอร์พร้อมก่อนแสดงแอป */
+function DemoBoot({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<{ ready: boolean; msg: string; error?: string }>({ ready: !DEMO, msg: '' });
+  useEffect(() => {
+    if (!DEMO) return;
+    bootDemo((msg) => setState((s) => ({ ...s, msg })))
+      .then(() => setState({ ready: true, msg: '' }))
+      .catch((e: unknown) => setState({ ready: false, msg: '', error: e instanceof Error ? e.message : String(e) }));
+  }, []);
+  if (state.ready) return <>{children}</>;
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-50 p-6 text-center">
+      <h1 className="text-2xl font-bold text-brand-700">GROCERY POS</h1>
+      {state.error ? (
+        <>
+          <p className="max-w-md text-sm text-red-700">เปิดเดโมไม่สำเร็จ: {state.error}</p>
+          <p className="max-w-md text-xs text-slate-500">ใช้ Chrome, Edge หรือ Safari รุ่นใหม่ และไม่ใช่โหมดไม่ระบุตัวตนบางรุ่นที่ปิด IndexedDB</p>
+          <button type="button" className="btn-secondary" onClick={() => resetDemo()}>ล้างข้อมูลเดโมแล้วลองใหม่</button>
+        </>
+      ) : (
+        <>
+          <Loading />
+          <p className="text-sm text-slate-600">{state.msg}</p>
+          <p className="text-xs text-slate-400">ครั้งแรกจะโหลดประมาณ 5–8 MB</p>
+        </>
+      )}
+    </div>
+  );
+}
 
 const qc = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 15_000, refetchOnWindowFocus: false } },
@@ -80,11 +111,13 @@ createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={qc}>
       <ToastProvider>
         <ConfirmProvider>
-          <AppProvider>
-            <BrowserRouter>
-              <AppRoutes />
-            </BrowserRouter>
-          </AppProvider>
+          <DemoBoot>
+            <AppProvider>
+              <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
+                <AppRoutes />
+              </BrowserRouter>
+            </AppProvider>
+          </DemoBoot>
         </ConfirmProvider>
       </ToastProvider>
     </QueryClientProvider>

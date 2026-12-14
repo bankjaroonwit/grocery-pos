@@ -6,6 +6,7 @@ import { Page } from '../components/Layout';
 import { ErrorState, PageHeader, Spinner } from '../components/ui';
 import { CameraScanner } from '../components/CameraScanner';
 import type { Product } from './Products';
+import { uploadUrl } from '../lib/demo';
 
 type Detail = Product & { lots: { id: string; lotNo: string; expDate: string | null; qtyRemaining: string }[] };
 
@@ -43,7 +44,7 @@ export function ScanPage() {
         {err !== null && <ErrorState error={err} />}
         {res && (
           <div className="card space-y-2 p-4">
-            {res.imagePath && <img src={`/uploads/${res.imagePath}`} alt="" className="mx-auto h-32 rounded object-contain" />}
+            {res.imagePath && <img src={uploadUrl(res.imagePath)} alt="" className="mx-auto h-32 rounded object-contain" />}
             <h2 className="text-xl font-bold">{res.name}</h2>
             <p className="text-sm text-slate-500">SKU {res.sku} · {res.category?.name ?? 'ไม่มีหมวด'}</p>
             <p className={`text-2xl font-bold ${Number(res.balance?.qtyOnHand ?? 0) <= 0 ? 'text-red-600' : 'text-brand-700'}`}>คงเหลือ {formatQty(res.balance?.qtyOnHand ?? 0)} {res.baseUnit.name}</p>
